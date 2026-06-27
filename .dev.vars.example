@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local development (`npm run dev`).
+# Production secrets are set with `wrangler secret put <NAME>`.
+
+TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
+TELEGRAM_CHANNEL_ID=@your_channel
+WORKER_SECRET=change-me-shared-secret
