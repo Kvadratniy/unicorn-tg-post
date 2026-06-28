@@ -85,7 +85,7 @@ curl -X POST http://localhost:8787/post \
    npm run deploy
    ```
 
-   Worker URL: `https://unicorn-telegram-posting.<account>.workers.dev`
+   Worker URL: `https://unicorn-tg-post.<account>.workers.dev`
 
 ### Strapi configuration
 
@@ -93,7 +93,7 @@ In the Strapi server `.env`:
 
 ```env
 TELEGRAM_POSTING_ENABLED=true
-TELEGRAM_WORKER_URL=https://unicorn-telegram-posting.<account>.workers.dev/post
+TELEGRAM_WORKER_URL=https://unicorn-tg-post.<account>.workers.dev/post
 TELEGRAM_WORKER_SECRET=<same value as WORKER_SECRET>
 ```
 
@@ -101,9 +101,6 @@ TELEGRAM_WORKER_SECRET=<same value as WORKER_SECRET>
 
 ## CI/CD
 
-Push to `main` triggers `.github/workflows/deploy.yml` when these GitHub secrets are set:
+Push to `main` deploys automatically via **Cloudflare Workers Builds** (GitHub integration).
 
-- `CLOUDFLARE_API_TOKEN` — token with Workers edit permission
-- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
-
-Worker secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `WORKER_SECRET`) are configured once via `wrangler secret put`, not in GitHub Actions.
+Worker secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `WORKER_SECRET`) are configured once in the Cloudflare dashboard or via `wrangler secret put`, not in the build settings.

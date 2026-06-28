@@ -30,6 +30,8 @@ export type PostToTelegramChannelResult = {
 const TELEGRAM_API_BASE = 'https://api.telegram.org'
 const MAX_TELEGRAM_MESSAGE_LENGTH = 4096
 const MAX_TELEGRAM_CAPTION_LENGTH = 1024
+// Telegram rejects photos larger than 10MB when uploaded as a multipart file.
+const MAX_TELEGRAM_PHOTO_BYTES = 10 * 1024 * 1024
 
 const clampText = (value: string, maxLength: number): string => {
   const normalized = value.trim()
@@ -89,6 +91,54 @@ const sendMessage = async (
   return result.message_id
 }
 
+// Downloads the source image so it can be uploaded to Telegram as a file.
+// Sending bytes (instead of a URL) sidesteps Telegram's "failed to get HTTP URL
+// content" errors for hosts/content-types it refuses to fetch (e.g. .jfif served
+// as application/octet-stream).
+const fetchImageBlob = async (imageUrl: string): Promise<Blob> => {
+  const response = await fetch(imageUrl)
+  if (!response.ok) {
+    throw new Error(`failed to download image: HTTP ${response.status}`)
+  }
+
+  const blob = await response.blob()
+  if (blob.size === 0) throw new Error('downloaded image is empty')
+  if (blob.size > MAX_TELEGRAM_PHOTO_BYTES) {
+    throw new Error(`image too large for Telegram (${blob.size} bytes)`)
+  }
+
+  return blob
+}
+
+const sendPhotoMultipart = async (
+  botToken: string,
+  chatId: string,
+  photo: Blob,
+  caption: string,
+  parseMode?: PostToTelegramChannelInput['parseMode'],
+): Promise<number> => {
+  const form = new FormData()
+  form.set('chat_id', chatId)
+  // Telegram detects the real image format from the bytes, so the filename here
+  // is cosmetic; a generic .jpg avoids issues with odd source extensions.
+  form.set('photo', photo, 'photo.jpg')
+  if (caption) form.set('caption', caption)
+  if (parseMode) form.set('parse_mode', parseMode)
+
+  // Let fetch set the multipart boundary; do not send a Content-Type header.
+  const response = await fetch(`${TELEGRAM_API_BASE}/bot${botToken}/sendPhoto`, {
+    method: 'POST',
+    body: form,
+  })
+
+  const payload = (await response.json()) as TelegramApiResult<TelegramMessageResponse>
+  if (payload.ok === false) {
+    throw new Error(`[Telegram API] sendPhoto failed: ${payload.error_code} ${payload.description}`)
+  }
+
+  return payload.result.message_id
+}
+
 export const postToTelegramChannel = async ({
   botToken,
   chatId,
@@ -108,16 +158,18 @@ export const postToTelegramChannel = async ({
 
   if (trimmedImageUrl) {
     try {
-      const result = await callTelegramApi<TelegramMessageResponse>(botToken, 'sendPhoto', {
-        chat_id: trimmedChatId,
-        photo: trimmedImageUrl,
-        caption: clampText(text, MAX_TELEGRAM_CAPTION_LENGTH),
-        parse_mode: parseMode,
-      })
-      return { messageId: result.message_id, method: 'sendPhoto' }
+      const photo = await fetchImageBlob(trimmedImageUrl)
+      const messageId = await sendPhotoMultipart(
+        botToken,
+        trimmedChatId,
+        photo,
+        clampText(text, MAX_TELEGRAM_CAPTION_LENGTH),
+        parseMode,
+      )
+      return { messageId, method: 'sendPhoto' }
     } catch (error) {
-      // A bad/oversized image URL must not block the post. Fall back to text-only
-      // and report the image failure to the caller.
+      // A bad/oversized/unreachable image must not block the post. Fall back to
+      // text-only and report the image failure to the caller.
       const imageError = error instanceof Error ? error.message : String(error)
       const messageId = await sendMessage(botToken, trimmedChatId, text, parseMode, disableWebPagePreview)
       return { messageId, method: 'sendMessage', imageError }

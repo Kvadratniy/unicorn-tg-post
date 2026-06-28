@@ -1,4 +1,4 @@
-name = "unicorn-telegram-posting"
+name = "unicorn-tg-post"
 main = "src/index.ts"
 compatibility_date = "2025-06-25"
 
